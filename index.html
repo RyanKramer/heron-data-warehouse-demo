@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Heron Student Data Warehouse — BigQuery &amp; SFTP Telemetry Console (Prototype)</title>
+  <meta name="description" content="Interactive prototype of a Google Cloud BigQuery student data warehouse with nightly secure SFTP ingestion from PowerSchool, built by DynamicDuo LLC for The Heron Institute RFP. All data is synthetic." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230B1B3A'/%3E%3Cellipse cx='16' cy='9' rx='8' ry='3' fill='none' stroke='%2338BDF8' stroke-width='2'/%3E%3Cpath d='M8 9v14c0 1.7 3.6 3 8 3s8-1.3 8-3V9M8 16c0 1.7 3.6 3 8 3s8-1.3 8-3' fill='none' stroke='%2334D399' stroke-width='2'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <a href="#main" class="skip-link">Skip to console</a>
+
+  <div class="proto-bar" role="note">
+    <span class="proto-tag">PROTOTYPE</span>
+    <span>Built by <strong>DynamicDuo LLC</strong> for The Heron Institute RFP &ldquo;Google Cloud Student Data Warehouse &amp; Secure SFTP Ingestion&rdquo;. Every student, school, file, and run shown here is <strong>synthetic sample data</strong> generated in your browser. No real student records, and nothing leaves this page.</span>
+  </div>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" fill="#0B1B3A"/><ellipse cx="16" cy="9" rx="8" ry="3" fill="none" stroke="#38BDF8" stroke-width="2"/><path d="M8 9v14c0 1.7 3.6 3 8 3s8-1.3 8-3V9M8 16c0 1.7 3.6 3 8 3s8-1.3 8-3" fill="none" stroke="#34D399" stroke-width="2"/></svg>
+        <div>
+          <div class="brand-title">Heron Student Data Warehouse</div>
+          <div class="brand-sub mono">gcp project: <span class="hl">heron-student-dw</span> <span class="sep">|</span> region: <span class="hl">US</span> <span class="sep">|</span> BigQuery</div>
+        </div>
+      </div>
+      <div class="topbar-status" aria-label="System status">
+        <span class="status-chip ok"><span class="dot"></span>Nightly load healthy</span>
+        <span class="status-chip"><span class="mono">last run 02:15 ET</span></span>
+        <span class="status-chip role">viewer: <span class="mono" id="role-label">data_analyst (masked)</span></span>
+      </div>
+    </div>
+    <nav class="tabs" aria-label="Console sections">
+      <div class="tabs-inner" role="tablist">
+        <button class="tab" role="tab" id="tab-overview" aria-controls="panel-overview" aria-selected="true" data-tab="overview">01 Overview</button>
+        <button class="tab" role="tab" id="tab-pipeline" aria-controls="panel-pipeline" aria-selected="false" tabindex="-1" data-tab="pipeline">02 Nightly SFTP Pipeline</button>
+        <button class="tab" role="tab" id="tab-warehouse" aria-controls="panel-warehouse" aria-selected="false" tabindex="-1" data-tab="warehouse">03 BigQuery Explorer</button>
+        <button class="tab" role="tab" id="tab-security" aria-controls="panel-security" aria-selected="false" tabindex="-1" data-tab="security">04 Security &amp; NDPA</button>
+        <button class="tab" role="tab" id="tab-ops" aria-controls="panel-ops" aria-selected="false" tabindex="-1" data-tab="ops">05 SLA, Cost &amp; Handoff</button>
+      </div>
+    </nav>
+  </header>
+
+  <main id="main">
+    <!-- ================= OVERVIEW ================= -->
+    <section class="panel" role="tabpanel" id="panel-overview" aria-labelledby="tab-overview" tabindex="0">
+      <div class="panel-head">
+        <div>
+          <p class="eyebrow mono">ARCHITECTURE // MEDALLION ON BIGQUERY</p>
+          <h1>Nightly PowerSchool files in. A dated, protected history of every student out.</h1>
+          <p class="lede">CIE drops tab-delimited exports on a key-only SFTP endpoint inside Heron's Google Cloud project. A Cloud Run job validates each file <em>before</em> anything is published, lands it in Bronze, versions it in Silver with dated history, and refreshes Gold marts for reporting. A bad, empty, or changed file is quarantined and Heron's contacts are alerted; yesterday's good data stays in place.</p>
+        </div>
+        <div class="kpi-grid" aria-label="Warehouse summary (synthetic)">
+          <div class="kpi"><span class="kpi-label">Current students (synthetic)</span><span class="kpi-val mono" id="kpi-students">6,014</span><span class="kpi-note">target ~6,000</span></div>
+          <div class="kpi"><span class="kpi-label">Enrollment records kept</span><span class="kpi-val mono" id="kpi-enroll">9,482</span><span class="kpi-note">dated entry / exit history</span></div>
+          <div class="kpi"><span class="kpi-label">Successful nightly loads</span><span class="kpi-val mono ok-text">29 / 30</span><span class="kpi-note">1 quarantined, data preserved</span></div>
+          <div class="kpi"><span class="kpi-label">Est. GCP cost / month</span><span class="kpi-val mono">$10&ndash;$41</span><span class="kpi-note">paid by Heron to Google</span></div>
+        </div>
+      </div>
+
+      <h2 class="section-title">Data flow</h2>
+      <div class="flow" role="img" aria-label="Data flow: CIE PowerSchool export to key-based SFTP landing bucket, Cloud Run validation and load, Bronze raw_powerschool, Silver curated history, Gold marts, and alerts.">
+        <div class="flow-node src"><span class="flow-k mono">SOURCE</span><strong>CIE PowerSchool</strong><span>nightly tab-delimited export<br/>students · enrollments · schools · terms</span></div>
+        <div class="flow-arrow" aria-hidden="true">&rarr;</div>
+        <div class="flow-node"><span class="flow-k mono">SFTP DROP</span><strong>Key-only SFTP</strong><span>SSH public key auth<br/>files land in Cloud Storage (CMEK)</span></div>
+        <div class="flow-arrow" aria-hidden="true">&rarr;</div>
+        <div class="flow-node gate"><span class="flow-k mono">GATE</span><strong>Validate &amp; stage</strong><span>manifest, row counts, schema, checksums<br/>fail &rarr; quarantine + alert</span></div>
+        <div class="flow-arrow" aria-hidden="true">&rarr;</div>
+        <div class="flow-node bronze"><span class="flow-k mono">BRONZE</span><strong>raw_powerschool</strong><span>as-received rows + file name,<br/>load date, row hash</span></div>
+        <div class="flow-arrow" aria-hidden="true">&rarr;</div>
+        <div class="flow-node silver"><span class="flow-k mono">SILVER</span><strong>curated_*</strong><span>typed, deduplicated,<br/>SCD2 dated history</span></div>
+        <div class="flow-arrow" aria-hidden="true">&rarr;</div>
+        <div class="flow-node gold"><span class="flow-k mono">GOLD</span><strong>mart_*</strong><span>enrollment, retention,<br/>cohort views for BI</span></div>
+      </div>
+
+      <div class="two-col">
+        <div class="card">
+          <h3>Design principles mapped to the RFP</h3>
+          <ul class="check-list">
+            <li><strong>Never overwrite good data.</strong> Each load writes to staging; Silver is updated only in one atomic transaction after every check passes.</li>
+            <li><strong>Dated history.</strong> Silver keeps one row per version with <code>valid_from</code>, <code>valid_to</code>, <code>is_current</code>, so any past date can be reconstructed.</li>
+            <li><strong>Replay any night.</strong> Every received file is kept in a versioned, retention-locked bucket, so a past night can be reloaded.</li>
+            <li><strong>Least privilege.</strong> Named Heron-issued identities, separate service accounts per job, audit logs on, US-only locations.</li>
+            <li><strong>Heron owns everything.</strong> Project, billing, code repository, keys, and documentation from day one.</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>Try the console</h3>
+          <ol class="try-list">
+            <li><button class="link-btn" data-goto="pipeline">Open the Nightly SFTP Pipeline</button> and simulate an empty, truncated, or changed file to watch the safeguard quarantine it.</li>
+            <li><button class="link-btn" data-goto="warehouse">Explore the BigQuery layers</button> and run sample SQL against Bronze, Silver, and Gold.</li>
+            <li><button class="link-btn" data-goto="security">Switch roles in the Security matrix</button> to see column-level PII masking and the audit stream.</li>
+            <li><button class="link-btn" data-goto="ops">Review SLAs, GCP cost estimate, and the runbook</button> delivered at handoff.</li>
+          </ol>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= PIPELINE ================= -->
+    <section class="panel" role="tabpanel" id="panel-pipeline" aria-labelledby="tab-pipeline" tabindex="0" hidden>
+      <div class="panel-head compact">
+        <div>
+          <p class="eyebrow mono">NIGHTLY POWERSCHOOL SFTP INGESTION // MONITOR</p>
+          <h1>Nightly SFTP Ingestion Pipeline Monitor</h1>
+          <p class="lede">Each run checks that the expected files arrived, that they are not empty, that row counts are within tolerance of the previous good night, and that the header matches the registered schema. Pick a scenario and run it to see how the safeguard behaves.</p>
+        </div>
+      </div>
+
+      <div class="sim-card">
+        <div class="sim-controls">
+          <fieldset>
+            <legend>Simulate tonight's CIE drop</legend>
+            <div class="scenario-grid" id="scenario-grid">
+              <label class="scenario"><input type="radio" name="scenario" value="normal" checked /><span><strong>Normal night</strong><small>All 4 files, counts within tolerance</small></span></label>
+              <label class="scenario"><input type="radio" name="scenario" value="empty" /><span><strong>Empty students file</strong><small>Header only, 0 rows</small></span></label>
+              <label class="scenario"><input type="radio" name="scenario" value="truncated" /><span><strong>Incomplete file</strong><small>students.txt cut off at 38% of rows</small></span></label>
+              <label class="scenario"><input type="radio" name="scenario" value="drift" /><span><strong>Changed layout</strong><small>Column renamed + new column added</small></span></label>
+              <label class="scenario"><input type="radio" name="scenario" value="missing" /><span><strong>Missing file</strong><small>enrollments.txt never arrived</small></span></label>
+              <label class="scenario"><input type="radio" name="scenario" value="additive" /><span><strong>Additive change</strong><small>New optional column appended</small></span></label>
+            </div>
+          </fieldset>
+          <div class="sim-actions">
+            <button class="btn primary" id="run-sim">Run simulated nightly load</button>
+            <button class="btn" id="retry-sim" disabled>Retry after fix</button>
+          </div>
+        </div>
+        <div class="sim-output">
+          <div class="sim-steps" id="sim-steps" aria-live="polite">
+            <p class="muted">No simulation run yet. Choose a scenario and press <em>Run simulated nightly load</em>.</p>
+          </div>
+          <div class="log-box" aria-label="Run log">
+            <div class="log-head mono">run log <span class="mono muted-light">· synthetic</span></div>
+            <pre class="mono" id="sim-log" tabindex="0">waiting for run...</pre>
+          </div>
+        </div>
+      </div>
+
+      <h2 class="section-title">Run history <span class="badge mono">last 14 nights · synthetic</span></h2>
+      <div class="table-wrap">
+        <table class="data-table" id="runs-table">
+          <caption class="sr-only">Nightly load run history</caption>
+          <thead><tr><th scope="col">Run ID</th><th scope="col">Night (ET)</th><th scope="col">Started</th><th scope="col">Duration</th><th scope="col" class="num">Rows in</th><th scope="col">Files</th><th scope="col">Schema check</th><th scope="col">Status</th><th scope="col">Action</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+
+      <div class="two-col">
+        <div class="card">
+          <h3>File manifest &amp; schema drift checks <span class="badge mono" id="manifest-night">latest good night</span></h3>
+          <div class="table-wrap">
+            <table class="data-table small" id="manifest-table">
+              <thead><tr><th scope="col">File</th><th scope="col" class="num">Rows</th><th scope="col" class="num">vs prior</th><th scope="col">Header hash</th><th scope="col">Result</th></tr></thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="card">
+          <h3>Quarantine &amp; alerts</h3>
+          <ul class="alert-list" id="alert-list"></ul>
+          <p class="muted small-text">Alerts go by email to the contacts Heron names (and optionally a Slack/Google Chat webhook). Each alert names the run, the failed check, and the link to the quarantined file.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= WAREHOUSE ================= -->
+    <section class="panel" role="tabpanel" id="panel-warehouse" aria-labelledby="tab-warehouse" tabindex="0" hidden>
+      <div class="panel-head compact">
+        <div>
+          <p class="eyebrow mono">BIGQUERY // BRONZE &rarr; SILVER &rarr; GOLD</p>
+          <h1>BigQuery Warehouse Explorer</h1>
+          <p class="lede">Browse the proposed data model, inspect schemas, and run sample queries. Results respect the role selected on the Security tab, so PII columns appear masked for analysts.</p>
+        </div>
+        <div class="role-inline">
+          <label for="role-select-wh">Query as</label>
+          <select id="role-select-wh" class="role-select"></select>
+        </div>
+      </div>
+
+      <div class="explorer">
+        <aside class="tree" aria-label="Datasets and tables">
+          <div class="tree-project mono">&#9662; heron-student-dw <span class="loc">US</span></div>
+          <div id="tree-body"></div>
+        </aside>
+        <div class="explorer-main">
+          <div class="table-meta" id="table-meta"></div>
+          <div class="schema-wrap">
+            <table class="data-table small" id="schema-table">
+              <thead><tr><th scope="col">Column</th><th scope="col">Type</th><th scope="col">Mode</th><th scope="col">Policy tag</th><th scope="col">Description</th></tr></thead>
+              <tbody></tbody>
+            </table>
+          </div>
+
+          <div class="sql-editor">
+            <div class="sql-head">
+              <span class="mono">SQL workspace</span>
+              <div class="query-chips" id="query-chips" role="group" aria-label="Sample queries"></div>
+              <button class="btn primary small-btn" id="run-query">Run query</button>
+            </div>
+            <label for="sql-text" class="sr-only">SQL query</label>
+            <textarea id="sql-text" class="mono" spellcheck="false" rows="7"></textarea>
+          </div>
+          <div class="results" id="results" aria-live="polite"></div>
+        </div>
+      </div>
+
+      <h2 class="section-title">How dated history works</h2>
+      <div class="two-col">
+        <div class="card">
+          <p>Silver tables are <strong>slowly changing dimension (Type 2)</strong> tables. When a student's grade level, school, or status changes, the current row is closed (<code>valid_to</code> = load date, <code>is_current</code> = false) and a new version is inserted. Nothing is overwritten, so Heron can answer &ldquo;which school was this student enrolled in on March 3?&rdquo; or &ldquo;how many students withdrew between October and December?&rdquo;</p>
+          <p>Enrollment entry/exit records are stored as events keyed by <code>student_id</code> + <code>entry_date</code>, and each nightly snapshot's changes are recorded in a change log, so a replayed night produces the same result (idempotent loads).</p>
+        </div>
+        <div class="card scd-card">
+          <h3 class="mono">curated_student_history <span class="badge mono">example versions · synthetic</span></h3>
+          <div class="table-wrap">
+            <table class="data-table small">
+              <thead><tr><th>student_key</th><th>school</th><th>grade</th><th>status</th><th>valid_from</th><th>valid_to</th><th>is_current</th></tr></thead>
+              <tbody>
+                <tr><td class="mono">S-004182</td><td>Heron Virtual Academy</td><td>06</td><td>Active</td><td class="mono">2025-08-11</td><td class="mono">2026-01-05</td><td>false</td></tr>
+                <tr><td class="mono">S-004182</td><td>Heron Virtual Academy</td><td>06</td><td>Withdrawn</td><td class="mono">2026-01-06</td><td class="mono">2026-08-09</td><td>false</td></tr>
+                <tr class="cur"><td class="mono">S-004182</td><td>HILL Learning Lab – Upstate</td><td>07</td><td>Active</td><td class="mono">2026-08-10</td><td class="mono">9999-12-31</td><td>true</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= SECURITY ================= -->
+    <section class="panel" role="tabpanel" id="panel-security" aria-labelledby="tab-security" tabindex="0" hidden>
+      <div class="panel-head compact">
+        <div>
+          <p class="eyebrow mono">FERPA // COPPA // SC STUDENT DATA PRIVACY AGREEMENT (NDPA)</p>
+          <h1>Security &amp; Compliance Matrix</h1>
+          <p class="lede">Switch the viewing role to see how column-level masking and authorized views limit who can see direct identifiers. Every query and access change is written to the audit log stream.</p>
+        </div>
+        <div class="role-inline">
+          <label for="role-select-sec">View as role</label>
+          <select id="role-select-sec" class="role-select"></select>
+        </div>
+      </div>
+
+      <div class="two-col">
+        <div class="card">
+          <h3>Column-level PII masking preview <span class="badge mono">curated_student · synthetic rows</span></h3>
+          <div class="table-wrap">
+            <table class="data-table small" id="mask-table">
+              <thead><tr><th>student_key</th><th>first_name</th><th>last_name</th><th>dob</th><th>address</th><th>grade</th><th>school</th></tr></thead>
+              <tbody></tbody>
+            </table>
+          </div>
+          <p class="muted small-text" id="mask-note"></p>
+        </div>
+        <div class="card">
+          <h3>Audit log stream <span class="badge mono">Cloud Audit Logs · synthetic</span></h3>
+          <ul class="audit-list mono" id="audit-list"></ul>
+        </div>
+      </div>
+
+      <h2 class="section-title">Controls</h2>
+      <div class="table-wrap">
+        <table class="data-table" id="controls-table">
+          <thead><tr><th scope="col">Control area</th><th scope="col">Implementation in Heron's GCP project</th><th scope="col">RFP requirement</th><th scope="col">Status</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+
+      <h2 class="section-title">IAM least-privilege roles</h2>
+      <div class="table-wrap">
+        <table class="data-table" id="iam-table">
+          <thead><tr><th scope="col">Principal</th><th scope="col">Type</th><th scope="col">Granted roles (scope)</th><th scope="col">Can see direct identifiers?</th><th scope="col">2-step sign-in</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ================= OPS ================= -->
+    <section class="panel" role="tabpanel" id="panel-ops" aria-labelledby="tab-ops" tabindex="0" hidden>
+      <div class="panel-head compact">
+        <div>
+          <p class="eyebrow mono">OPERATIONS // SLA · COST · RUNBOOK</p>
+          <h1>SLA, Google Cloud Cost &amp; Handoff</h1>
+          <p class="lede">What Heron gets after go-live: defined response times, a monthly cost range paid directly to Google, and a written runbook so another firm or Heron staff can operate the system.</p>
+        </div>
+      </div>
+      <div class="three-col">
+        <div class="card">
+          <h3>Service levels</h3>
+          <dl class="kv">
+            <dt>Failure alerts to</dt><dd>Contacts named by Heron (email + optional chat)</dd>
+            <dt>Alert latency</dt><dd>Within 15 minutes of a failed or skipped load</dd>
+            <dt>Response, failed load</dt><dd>Within 4 business hours; same school day if reported before 12:00 PM ET</dd>
+            <dt>Support hours</dt><dd>Mon–Fri, 8:00 AM–6:00 PM ET, excluding U.S. federal holidays</dd>
+            <dt>Pipeline uptime target</dt><dd>99% of scheduled nightly loads succeed or are recovered within 1 business day</dd>
+            <dt>Incident notice</dt><dd>Written notice within 72 hours of any suspected security incident</dd>
+          </dl>
+        </div>
+        <div class="card">
+          <h3>Estimated monthly Google Cloud cost</h3>
+          <div class="table-wrap">
+            <table class="data-table small">
+              <thead><tr><th>Service</th><th class="num">Low</th><th class="num">High</th></tr></thead>
+              <tbody>
+                <tr><td>SFTP landing (small Compute Engine VM or managed transfer)</td><td class="num">$8</td><td class="num">$26</td></tr>
+                <tr><td>Cloud Storage (archive + versions, &lt; 50 GB)</td><td class="num">$1</td><td class="num">$2</td></tr>
+                <tr><td>Cloud Run jobs + Workflows + Scheduler</td><td class="num">$0</td><td class="num">$2</td></tr>
+                <tr><td>BigQuery storage (&lt; 20 GB incl. history)</td><td class="num">$0</td><td class="num">$1</td></tr>
+                <tr><td>BigQuery queries (on-demand, under free tier most months)</td><td class="num">$0</td><td class="num">$5</td></tr>
+                <tr><td>Logging, Monitoring, Secret Manager, KMS</td><td class="num">$1</td><td class="num">$5</td></tr>
+                <tr class="total"><td>Estimated total / month</td><td class="num">$10</td><td class="num">$41</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p class="muted small-text">Planning estimate at public list prices for US regions; Heron's billing account and any committed discounts apply. Options A–D add volume but are expected to stay under about $60/month.</p>
+        </div>
+        <div class="card">
+          <h3>Runbook &amp; handoff package</h3>
+          <ul class="check-list">
+            <li>Architecture &amp; data dictionary (every table and column)</li>
+            <li>Terraform for project configuration, IAM, buckets, KMS, BigQuery</li>
+            <li>Daily operations: check last run, read alerts, confirm counts</li>
+            <li>Reload a past night from the archive (step by step)</li>
+            <li>Handle schema drift: approve an additive change or fix a breaking one</li>
+            <li>Rotate SFTP keys on schedule; add or remove a named user</li>
+            <li>Incident response &amp; 72-hour notice procedure</li>
+            <li>Recorded walkthrough session with Heron staff</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="footer-inner">
+      <span><strong>DynamicDuo LLC</strong> · Proposal prototype for The Heron Institute · <a href="mailto:ryan@dynamicduo.io">ryan@dynamicduo.io</a> · (937) 217-3970</span>
+      <span class="mono">synthetic data only · WCAG 2.1 AA targeted</span>
+    </div>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>
