@@ -63,7 +63,7 @@
       </div>
 
       <h2 class="section-title">Data flow</h2>
-      <div class="flow" role="img" aria-label="Data flow: CIE PowerSchool export to key-based SFTP landing bucket, Cloud Run validation and load, Bronze raw_powerschool, Silver curated history, Gold marts, and alerts.">
+      <div class="flow" tabindex="0" role="img" aria-label="Data flow: CIE PowerSchool export to key-based SFTP landing bucket, Cloud Run validation and load, Bronze raw_powerschool, Silver curated history, Gold marts, and alerts.">
         <div class="flow-node src"><span class="flow-k mono">SOURCE</span><strong>CIE PowerSchool</strong><span>nightly tab-delimited export<br/>students · enrollments · schools · terms</span></div>
         <div class="flow-arrow" aria-hidden="true">&rarr;</div>
         <div class="flow-node"><span class="flow-k mono">SFTP DROP</span><strong>Key-only SFTP</strong><span>SSH public key auth<br/>files land in Cloud Storage (CMEK)</span></div>
